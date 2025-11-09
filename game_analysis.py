@@ -1,6 +1,3 @@
-# %%
-# KHỞI TẠO: NHẬP THƯ VIỆN
-# -------------------------------------------------
 import pandas as pd
 import numpy as np
 import os
@@ -11,19 +8,13 @@ from wordcloud import WordCloud
 
 print("Đã nhập thư viện thành công.")
 
-# %%
-# BƯỚC 0: CẤU HÌNH ĐƯỜNG DẪN
-# -------------------------------------------------
 CHART_DIR = 'charts_games'
 if not os.path.exists(CHART_DIR):
     os.makedirs(CHART_DIR)
     print(f"Đã tạo thư mục '{CHART_DIR}/' để chứa biểu đồ.")
 
-REPORT_FILE = "game_report_premium.html"
+REPORT_FILE = "storytelling_game.html"
 
-# %%
-# BƯỚC 1: TẢI VÀ LÀM SẠCH DỮ LIỆU
-# -------------------------------------------------
 FILE_PATH = "vgsales_classic.csv"
 if not os.path.exists(FILE_PATH):
     FILE_PATH = "vgsales_2025.csv"
@@ -51,18 +42,14 @@ if 'year' in df.columns:
 
 print(f"Dữ liệu sẵn sàng: {len(df)} dòng.")
 
-# Tính toán các thống kê để hiển thị
 total_sales = df['global_sales'].sum() if 'global_sales' in df.columns else 0
 total_games = len(df)
 top_game = df.nlargest(1, 'global_sales')['name'].values[0] if 'global_sales' in df.columns else "N/A"
 top_genre = df['genre'].value_counts().index[0] if 'genre' in df.columns else "N/A"
 
-# %%
-# BƯỚC 2: TẠO 9 BIỂU ĐỒ VỚI THEME HIỆN ĐẠI
-# -------------------------------------------------
 config_plotly = {'full_html': True, 'include_plotlyjs': 'cdn'} 
 
-# Custom color palette
+
 colors = {
     'primary': '#8b5cf6',
     'secondary': '#ec4899',
@@ -73,7 +60,7 @@ colors = {
 
 print("--- Đang tạo 9 biểu đồ với thiết kế cao cấp ---")
 
-# 1. Histogram - Gradient Style
+
 if 'global_sales' in df.columns:
     print("1. Tạo Histogram...")
     fig = px.histogram(df, x='global_sales', nbins=50,
@@ -92,7 +79,7 @@ if 'global_sales' in df.columns:
     )
     fig.write_html(f"{CHART_DIR}/1_histogram.html", **config_plotly)
 
-# 2. Box Plot - Multi-color
+
 if 'genre' in df.columns and 'global_sales' in df.columns:
     print("2. Tạo Box Plot...")
     order = df.groupby('genre')['global_sales'].median().sort_values(ascending=False).index
@@ -114,7 +101,6 @@ if 'genre' in df.columns and 'global_sales' in df.columns:
     )
     fig.write_html(f"{CHART_DIR}/2_box_plot.html", **config_plotly)
 
-# 3. Violin Plot - Neon Style
 if 'platform' in df.columns and 'global_sales' in df.columns:
     print("3. Tạo Violin Plot...")
     top_plat = df['platform'].value_counts().nlargest(10).index
@@ -137,7 +123,7 @@ if 'platform' in df.columns and 'global_sales' in df.columns:
     )
     fig.write_html(f"{CHART_DIR}/3_violin_plot.html", **config_plotly)
 
-# 4. Scatter Plot - Glass morphism
+
 if 'na_sales' in df.columns and 'eu_sales' in df.columns:
     print("4. Tạo Scatter Plot...")
     fig = px.scatter(df, x='na_sales', y='eu_sales', 
@@ -160,7 +146,7 @@ if 'na_sales' in df.columns and 'eu_sales' in df.columns:
     )
     fig.write_html(f"{CHART_DIR}/4_scatter_plot.html", **config_plotly)
 
-# 5. Heatmap - Vibrant
+
 print("5. Tạo Heatmap...")
 sales_cols = [c for c in ['na_sales', 'eu_sales', 'jp_sales', 'other_sales', 'global_sales'] if c in df.columns]
 if len(sales_cols) > 1:
@@ -175,7 +161,7 @@ if len(sales_cols) > 1:
     plt.savefig(f"{CHART_DIR}/5_heatmap.png", dpi=120, bbox_inches='tight', facecolor='#1e293b')
     plt.close()
 
-# 6. Treemap - Gradient
+
 if 'publisher' in df.columns and 'global_sales' in df.columns:
     print("6. Tạo Treemap...")
     fig = px.treemap(df, path=[px.Constant('All'), 'publisher', 'name'], 
@@ -192,7 +178,7 @@ if 'publisher' in df.columns and 'global_sales' in df.columns:
     )
     fig.write_html(f"{CHART_DIR}/6_treemap.html", **config_plotly)
 
-# 7. WordCloud - Neon
+
 print("7. Tạo WordCloud...")
 text = " ".join(df['name'].astype(str))
 wc = WordCloud(width=1200, height=600, background_color='#0f172a', 
@@ -204,7 +190,7 @@ plt.tight_layout(pad=0)
 plt.savefig(f"{CHART_DIR}/7_wordcloud.png", dpi=120, bbox_inches='tight', facecolor='#0f172a')
 plt.close()
 
-# 8. Line Chart - Animated
+
 if 'year' in df.columns and 'global_sales' in df.columns:
     print("8. Tạo Line Chart...")
     df_year = df.groupby('year')['global_sales'].sum().reset_index()
@@ -227,7 +213,7 @@ if 'year' in df.columns and 'global_sales' in df.columns:
     )
     fig.write_html(f"{CHART_DIR}/8_line_chart.html", **config_plotly)
 
-# 9. Sunburst - Rainbow
+
 if 'genre' in df.columns and 'platform' in df.columns:
     print("9. Tạo Sunburst...")
     fig = px.sunburst(df, path=['genre', 'platform'], 
@@ -244,9 +230,7 @@ if 'genre' in df.columns and 'platform' in df.columns:
     )
     fig.write_html(f"{CHART_DIR}/9_sunburst.html", **config_plotly)
 
-# %%
-# BƯỚC 3: TẠO BÁO CÁO HTML SIÊU SANG TRỌNG
-# -------------------------------------------------
+
 print(f"\n--- Đang tạo báo cáo Premium UI '{REPORT_FILE}' ---")
 
 html_content = f"""
@@ -504,8 +488,5 @@ html_content = f"""
 
 with open(REPORT_FILE, "w", encoding="utf-8") as f:
     f.write(html_content)
-
-print(f"\n✨ === HOÀN THÀNH PREMIUM UI === ✨")
 print(f"📄 File báo cáo: {REPORT_FILE}")
-print(f"🎨 Thiết kế: Modern Glassmorphism + Gradient Animations")
-print(f"🚀 Mở file để xem giao diện tuyệt đẹp!")
+
