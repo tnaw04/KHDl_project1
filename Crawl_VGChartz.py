@@ -3,148 +3,107 @@ from bs4 import BeautifulSoup
 import pandas as pd
 import re
 
-print("Đã nhập thư viện (requests, bs4, pandas).")
+print("Đã nhập thư viện.")
 
 def clean_sales(sales_text):
-    """Chuyển đổi '10.50m' thành số 10.5, hoặc 'N/A' thành 0."""
-    sales_text = str(sales_text).lower()
-    if 'n/a' in sales_text:
-        return 0.0
-    
-    # Tìm số (kể cả số thập phân) và loại bỏ chữ 'm'
-    match = re.search(r"([\d\.]+)", sales_text)
+    if not sales_text or 'n/a' in str(sales_text).lower(): return 0.0
+    match = re.search(r"([\d\.]+)([mk]?)", str(sales_text).lower())
     if match:
-        try:
-            return float(match.group(1))
-        except ValueError:
-            return 0.0
+        val = float(match.group(1))
+        unit = match.group(2)
+        if unit == 'k': val /= 1000 
+        return val
     return 0.0
 
 def crawl_vgchartz():
-    """
-    Crawl 100 game bán chạy nhất mọi thời đại từ VGChartz.
-    *** ĐÃ CẬP NHẬT (v3) ĐỂ SỬA LỖI TÌM BẢNG ***
-    """
-    
-    # --- BƯỚC 1: URL VÀ HEADER (Giữ nguyên) ---
-    URL = "https://www.vgchartz.com/gamedb/?page=1&results=100&name=&platform=&minSales=0.01&publisher=&genre=&sort=Global_Sales"
+    URL = "https://www.vgchartz.com/gamedb/?page=1&results=200&name=&platform=&minSales=0.01&publisher=&genre=&sort=Global_Sales"
     HEADERS = {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36'
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+        'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,image/apng,*/*;q=0.8',
+        'Referer': 'https://www.vgchartz.com/'
     }
 
-    print(f"Đang gửi yêu cầu đến URL mới: {URL}...")
+    print(f"Đang kết nối đến VGChartz...")
     try:
-        response = requests.get(URL, headers=HEADERS)
-        response.raise_for_status() # Dừng lại nếu có lỗi
-    except requests.exceptions.RequestException as e:
-        print(f"LỖI: Không thể kết nối đến VGChartz. Lỗi: {e}")
-        return None
+        response = requests.get(URL, headers=HEADERS, timeout=30)
+        response.raise_for_status()
+    except Exception as e:
+        print(f"LỖI KẾT NỐI: {e}")
+        return
 
-    print("Đã nhận phản hồi. Đang bóc tách HTML...")
-    soup = BeautifulSoup(response.text, 'lxml')
+    soup = BeautifulSoup(response.content, "html.parser")
     
-    # --- BƯỚC 2: THAY ĐỔI LOGIC TÌM KIẾM BẢNG (v3 - Robust) ---
-    # Bỏ qua ID của <div>, tìm trực tiếp <tbody> có nhiều <tr>
-    print("Đang tìm bảng dữ liệu (cấu trúc v3)...")
-    try:
-        all_tbodys = soup.find_all('tbody')
-        data_tbody = None
-        
-        if not all_tbodys:
-            raise AttributeError("Không tìm thấy bất kỳ thẻ <tbody> nào trên trang.")
+    all_tables = soup.find_all('table')
+    if not all_tables:
+        print("LỖI: Website chặn không trả về bảng nào.")
+        return
 
-        # Lặp qua tất cả các <tbody> để tìm bảng dữ liệu chính
-        for tbody in all_tbodys:
-            rows = tbody.find_all('tr')
-            # Bảng dữ liệu chính sẽ có nhiều hàng (hơn 50, vì ta lấy top 100)
-            if len(rows) > 50:
-                data_tbody = tbody
-                break # Đã tìm thấy!
-        
-        if data_tbody is None:
-            # Nếu không tìm thấy, có thể trang chỉ tải 1 phần
-            # Thử tìm bảng có nhiều cột (> 10)
-            print("  Không tìm thấy tbody > 50 hàng. Thử chiến lược 2...")
-            all_tables = soup.find_all('table')
-            for table in all_tables:
-                header = table.find('th')
-                if header and 'Global_Sales' in header.get_text():
-                     data_tbody = table.find('tbody')
-                     if data_tbody:
-                         break
-            # Nếu vẫn không thấy, ném lỗi
-            if data_tbody is None:
-                 raise AttributeError("Không tìm thấy <tbody> nào có > 50 hàng hoặc có tiêu đề 'Global_Sales'.")
-
-
-        rows = data_tbody.find_all('tr')
-        print(f"Đã tìm thấy bảng dữ liệu với {len(rows)} hàng.")
-
-    except AttributeError as e:
-        print(f"LỖI: Không tìm thấy bảng dữ liệu. Cấu trúc trang có thể đã thay đổi. {e}")
-        return None
+    main_table = max(all_tables, key=lambda t: len(t.find_all('tr')))
+    rows = main_table.find_all('tr')
+    print(f"Đã tìm thấy bảng chính với {len(rows)} hàng.")
 
     all_games = []
-    
-    print(f"Đang xử lý {len(rows)} hàng (games)...")
-    for row in rows:
+    for i, row in enumerate(rows):
         cols = row.find_all('td')
-        
-        # --- BƯỚC 3: CHỈ SỐ CỘT (Giữ nguyên v2) ---
-        if len(cols) < 11:
-            continue
-            
+        if not cols: continue
+
+        rank_text = cols[0].get_text(strip=True)
+        if not rank_text.isdigit(): continue
+
         try:
-            # Tách dữ liệu theo chỉ số cột mới
-            rank = int(cols[0].get_text(strip=True))
+            rank = int(rank_text)
             
-            # Cột Game Name (cols[2])
-            game_cell = cols[2]
-            game_name = game_cell.find('a').get_text(strip=True)
-            platform = game_cell.find('img')['alt'] if game_cell.find('img') else 'N/A'
+            # --- CẤU TRÚC MỚI (Dựa trên log debug của bạn) ---
+            # Cột 2: Tên Game
+            game_name = cols[2].get_text(strip=True)
             
-            publisher = cols[3].get_text(strip=True)
-            genre = cols[4].get_text(strip=True)
-            release_date = cols[5].get_text(strip=True)
-            global_sales = clean_sales(cols[6].get_text(strip=True))
-            na_sales = clean_sales(cols[7].get_text(strip=True))
-            eu_sales = clean_sales(cols[8].get_text(strip=True))
-            jp_sales = clean_sales(cols[9].get_text(strip=True))
-            other_sales = clean_sales(cols[10].get_text(strip=True))
+            # Cột 3: Platform (Ảnh)
+            platform = "N/A"
+            if len(cols) > 3:
+                for img in cols[3].find_all('img'):
+                     platform = img.get('alt', 'N/A')
+                     break # Lấy ảnh đầu tiên
             
-            all_games.append({
-                'rank': rank,
-                'game_name': game_name,
-                'platform': platform,
-                'publisher': publisher,
-                'genre': genre,
-                'global_sales': global_sales,
-                'na_sales': na_sales,
-                'eu_sales': eu_sales,
-                'jp_sales': jp_sales,
-                'other_sales': other_sales,
-                'release_date': release_date
-            })
+            # Cột 4: Publisher
+            publisher = cols[4].get_text(strip=True) if len(cols) > 4 else "N/A"
+            
+            # Cột 8: Global Sales / Total Shipped
+            global_sales = clean_sales(cols[8].get_text(strip=True)) if len(cols) > 8 else 0.0
+            
+            # Cột 9: Release Date (ví dụ: 01st Jan 88)
+            # Chúng ta chỉ cần lấy năm (4 chữ số cuối)
+            release_date_text = cols[9].get_text(strip=True) if len(cols) > 9 else "N/A"
+            release_year_match = re.search(r"(\d{2})$", release_date_text) # Tìm 2 số cuối của năm (88, 20)
+            if release_year_match:
+                year_short = int(release_year_match.group(1))
+                release_year = 1900 + year_short if year_short > 50 else 2000 + year_short
+            else:
+                release_year = "N/A"
+
+            # Các cột NA, EU, JP, Genre có vẻ bị thiếu trong view này
+            # Chúng ta tạm để 0.0 và N/A để code chạy được
+            na_sales = 0.0
+            eu_sales = 0.0
+            jp_sales = 0.0
+            other_sales = 0.0
+            genre = "N/A"
+
+            all_games.append([rank, game_name, platform, publisher, genre, global_sales, na_sales, eu_sales, jp_sales, other_sales, release_year])
+
         except Exception as e:
-            # Bỏ qua các hàng bị lỗi (ví dụ: hàng tiêu đề lặp lại)
-            # print(f"  Bỏ qua 1 hàng lỗi: {e}")
-            pass
+            # print(f"Lỗi dòng {rank}: {e}")
+            continue
 
     if not all_games:
-        print("LỖI: Không thể trích xuất bất kỳ game nào.")
-        return None
-        
-    # Chuyển thành DataFrame và lưu
-    df = pd.DataFrame(all_games)
-    # Loại bỏ các hàng trùng lặp (nếu có)
-    df = df.drop_duplicates(subset=['rank', 'game_name'])
-    
+        print("\nLỖI: Vẫn không trích xuất được. Cấu trúc quá khác biệt.")
+        return
+
+    # Lưu file
+    df = pd.DataFrame(all_games, columns=['rank','game_name','platform','publisher','genre','global_sales','na_sales','eu_sales','jp_sales','other_sales','release_date'])
     df.to_csv('vgchartz_sales.csv', index=False, encoding='utf-8-sig')
-    
-    print("\n--- HOÀN THÀNH CRAWL (v3) ---")
-    print(f"Đã lưu thành công {len(df)} game vào file 'vgchartz_sales.csv'.")
-    return df
+    print(f"\n--- HOÀN THÀNH ---")
+    print(f"Đã cào được {len(df)} game và lưu vào 'vgchartz_sales.csv'.")
+    print("LƯU Ý: Do trang web thay đổi, các cột NA/EU/JP/Genre có thể đang trống.")
 
 if __name__ == "__main__":
-    # Chạy hàm crawl khi file được thực thi
     crawl_vgchartz()
