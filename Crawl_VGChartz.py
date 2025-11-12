@@ -53,35 +53,26 @@ def crawl_vgchartz():
         try:
             rank = int(rank_text)
             
-            # --- CẤU TRÚC MỚI (Dựa trên log debug của bạn) ---
-            # Cột 2: Tên Game
             game_name = cols[2].get_text(strip=True)
             
-            # Cột 3: Platform (Ảnh)
             platform = "N/A"
             if len(cols) > 3:
                 for img in cols[3].find_all('img'):
                      platform = img.get('alt', 'N/A')
-                     break # Lấy ảnh đầu tiên
+                     break
             
-            # Cột 4: Publisher
             publisher = cols[4].get_text(strip=True) if len(cols) > 4 else "N/A"
             
-            # Cột 8: Global Sales / Total Shipped
             global_sales = clean_sales(cols[8].get_text(strip=True)) if len(cols) > 8 else 0.0
             
-            # Cột 9: Release Date (ví dụ: 01st Jan 88)
-            # Chúng ta chỉ cần lấy năm (4 chữ số cuối)
             release_date_text = cols[9].get_text(strip=True) if len(cols) > 9 else "N/A"
-            release_year_match = re.search(r"(\d{2})$", release_date_text) # Tìm 2 số cuối của năm (88, 20)
+            release_year_match = re.search(r"(\d{2})$", release_date_text)
             if release_year_match:
                 year_short = int(release_year_match.group(1))
                 release_year = 1900 + year_short if year_short > 50 else 2000 + year_short
             else:
                 release_year = "N/A"
 
-            # Các cột NA, EU, JP, Genre có vẻ bị thiếu trong view này
-            # Chúng ta tạm để 0.0 và N/A để code chạy được
             na_sales = 0.0
             eu_sales = 0.0
             jp_sales = 0.0
@@ -91,18 +82,16 @@ def crawl_vgchartz():
             all_games.append([rank, game_name, platform, publisher, genre, global_sales, na_sales, eu_sales, jp_sales, other_sales, release_year])
 
         except Exception as e:
-            # print(f"Lỗi dòng {rank}: {e}")
             continue
 
     if not all_games:
         print("\nLỖI: Vẫn không trích xuất được. Cấu trúc quá khác biệt.")
         return
 
-    # Lưu file
     df = pd.DataFrame(all_games, columns=['rank','game_name','platform','publisher','genre','global_sales','na_sales','eu_sales','jp_sales','other_sales','release_date'])
     df.to_csv('vgchartz_sales.csv', index=False, encoding='utf-8-sig')
     print(f"\n--- HOÀN THÀNH ---")
-    print(f"Đã cào được {len(df)} game và lưu vào 'vgchartz_sales.csv'.")
+    print(f"Đã cào được {len(df)} game và lưu vào 'vgsale.csv'.")
     print("LƯU Ý: Do trang web thay đổi, các cột NA/EU/JP/Genre có thể đang trống.")
 
 if __name__ == "__main__":
